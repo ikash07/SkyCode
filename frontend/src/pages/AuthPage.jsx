@@ -59,13 +59,15 @@ export function AuthPage() {
       className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center px-3 py-14 sm:px-6 sm:py-16 overflow-x-hidden overflow-y-auto"
       style={{ background: 'var(--color-canvas)' }}
     >
-      {/* ── Background dot grid ── */}
+      {/* ── Background dot grid (GPU cached, zero repaint overhead) ── */}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
           backgroundImage: 'radial-gradient(#000 1.5px, transparent 1.5px)',
           backgroundSize: '22px 22px',
           opacity: 0.06,
+          contain: 'strict',
+          transform: 'translateZ(0)',
         }}
       />
 
@@ -85,12 +87,13 @@ export function AuthPage() {
           fontWeight: 900,
           letterSpacing: '0.2em',
           textTransform: 'uppercase',
+          transform: 'translateZ(0)',
         }}
       >
         <div className="nb-marquee-track">
           {/* Track 1 */}
           <div className="flex items-center shrink-0">
-            {Array.from({ length: 18 }).map((_, i) => (
+            {Array.from({ length: 8 }).map((_, i) => (
               <span key={`t1-${i}`} className="inline-flex items-center gap-2 mx-4 sm:mx-5 shrink-0">
                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="shrink-0" aria-hidden="true">
                   <rect width="14" height="14" rx="2" fill="#280736" stroke="#000" strokeWidth="1.5" />
@@ -102,7 +105,7 @@ export function AuthPage() {
           </div>
           {/* Track 2 (clone for gapless infinite scroll) */}
           <div className="flex items-center shrink-0" aria-hidden="true">
-            {Array.from({ length: 18 }).map((_, i) => (
+            {Array.from({ length: 8 }).map((_, i) => (
               <span key={`t2-${i}`} className="inline-flex items-center gap-2 mx-4 sm:mx-5 shrink-0">
                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="shrink-0" aria-hidden="true">
                   <rect width="14" height="14" rx="2" fill="#280736" stroke="#000" strokeWidth="1.5" />
