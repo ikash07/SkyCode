@@ -117,7 +117,7 @@ export function AuthPage() {
 
       {/* ── Auth card ── */}
       <div
-        className="nb-in relative w-full max-w-[420px] mx-auto my-auto p-0 z-10"
+        className="relative w-full max-w-[420px] mx-auto my-auto p-0 z-10"
         style={{
           border: '3px solid #000',
           boxShadow: 'clamp(5px, 2vw, 8px) clamp(5px, 2vw, 8px) 0px 0px #000',
