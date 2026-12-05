@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Mail, User, Lock, Eye, EyeOff, ArrowRight, Github, Star, Zap } from 'lucide-react';
@@ -35,6 +35,44 @@ export function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  );
+
+  // Wait for first layout + font settle + GPU upload while opacity is 0, then smoothly fade in
+  useEffect(() => {
+    if (visible) return;
+    let cancelled = false;
+    let raf1 = 0;
+    let raf2 = 0;
+
+    const reveal = () => {
+      raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => {
+          if (!cancelled) setVisible(true);
+        });
+      });
+    };
+
+    const fontWait = document.fonts?.ready
+      ? Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 90))])
+      : Promise.resolve();
+
+    fontWait.then(() => {
+      if (!cancelled) reveal();
+    });
+
+    const fallback = setTimeout(() => {
+      if (!cancelled) setVisible(true);
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      clearTimeout(fallback);
+    };
+  }, [visible]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -56,16 +94,22 @@ export function AuthPage() {
 
   return (
     <div
-      className="nb-page-fade relative flex min-h-[100dvh] w-full flex-col items-center justify-center px-3 py-14 sm:px-6 sm:py-16 overflow-x-hidden overflow-y-auto"
-      style={{ background: 'var(--color-canvas)' }}
+      className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center px-3 py-14 sm:px-6 sm:py-16 overflow-x-hidden overflow-y-auto"
+      style={{
+        background: 'var(--color-canvas)',
+        opacity: visible ? 1 : 0,
+        transition: 'opacity 460ms cubic-bezier(0.22, 1, 0.36, 1)',
+        willChange: visible ? 'auto' : 'opacity',
+      }}
     >
-      {/* ── Background dot grid ── */}
+      {/* ── Background dot grid (GPU cached layer) ── */}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
           backgroundImage: 'radial-gradient(#000 1.5px, transparent 1.5px)',
           backgroundSize: '22px 22px',
           opacity: 0.06,
+          transform: 'translateZ(0)',
         }}
       />
 
@@ -85,6 +129,7 @@ export function AuthPage() {
           fontWeight: 900,
           letterSpacing: '0.2em',
           textTransform: 'uppercase',
+          transform: 'translateZ(0)',
         }}
       >
         <div className="nb-marquee-track">

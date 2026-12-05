@@ -1,18 +1,12 @@
 // SkyCode Ultra-High Performance Service Worker
 // Enables sub-millisecond (<1ms) response times for repeat visits, clicks, and page refreshes.
 
-const CACHE_NAME = 'skycode-v4';
+const CACHE_NAME = 'skycode-v5';
 const PRECACHE_URLS = [
-  '/',
-  '/login',
   '/index.html',
   '/fonts/space-grotesk.woff2',
-  '/favicon.ico',
-  '/favicon-32x32.png',
-  '/favicon-16x16.png',
-  '/apple-touch-icon.png',
-  '/logo-card.png',
   '/logo-icon.png',
+  '/favicon-32x32.png',
   '/site.webmanifest'
 ];
 

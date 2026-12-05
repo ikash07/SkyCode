@@ -41,10 +41,12 @@
       }
     </style>
 
-    <!-- Immediate Service Worker Registration for <1ms Cache Hits -->
+    <!-- Service Worker Registration after initial load so critical render isn't starved -->
     <script>
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('/sw.js').catch(function() {});
+        window.addEventListener('load', function() {
+          navigator.serviceWorker.register('/sw.js').catch(function() {});
+        });
       }
     </script>
   </head>
