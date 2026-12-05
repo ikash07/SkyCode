@@ -9,21 +9,31 @@ import { projectsRoot } from '../utils/runtimePaths.js';
 import { createTree } from '../utils/tree.js';
 import { normalizeRelativePath, getFileName, getPathParent } from '../utils/path.js';
 
+const syncedProjectsCache = new Set();
+
 export async function ensureProjectFilesOnDisk(project) {
+  const projectKey = project._id?.toString();
+  if (projectKey && syncedProjectsCache.has(projectKey) && (await exists(project.rootPath))) {
+    return;
+  }
+
   try {
     await ensureDir(project.rootPath);
     const files = await FileEntry.find({ projectId: project._id }).lean();
-    for (const entry of files) {
-      const fullPath = path.join(project.rootPath, entry.path);
-      if (entry.kind === 'directory') {
-        await ensureDir(fullPath).catch(() => {});
-      } else {
-        await ensureDir(path.dirname(fullPath)).catch(() => {});
-        if (!(await exists(fullPath))) {
-          await writeTextFile(fullPath, entry.content || '').catch(() => {});
+    await Promise.all(
+      files.map(async (entry) => {
+        const fullPath = path.join(project.rootPath, entry.path);
+        if (entry.kind === 'directory') {
+          await ensureDir(fullPath).catch(() => {});
+        } else {
+          await ensureDir(path.dirname(fullPath)).catch(() => {});
+          if (!(await exists(fullPath))) {
+            await writeTextFile(fullPath, entry.content || '').catch(() => {});
+          }
         }
-      }
-    }
+      })
+    );
+    if (projectKey) syncedProjectsCache.add(projectKey);
   } catch {
     // Ignore sync errors
   }
@@ -78,6 +88,7 @@ export async function updateProject(projectId, userId, updates) {
 
 export async function deleteProject(projectId, userId) {
   const project = await getOwnedProject(projectId, userId);
+  syncedProjectsCache.delete(project._id.toString());
   await Promise.all([
     FileEntry.deleteMany({ projectId: project._id }),
     Project.deleteOne({ _id: project._id }),

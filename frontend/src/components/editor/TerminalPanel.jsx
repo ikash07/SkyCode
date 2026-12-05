@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
+import { useEffect, useRef, useState, forwardRef, useImperativeHandle, memo } from 'react';
 import { runProjectRequest } from '../../api/projects';
 import { detectLanguageFromPath } from '../../utils/language';
 
@@ -16,7 +16,7 @@ function getWsUrl() {
   return `wss://skycode-t3ry.onrender.com/ws/terminal${tokenParam}`;
 }
 
-export const TerminalPanel = forwardRef(function TerminalPanel(
+export const TerminalPanel = memo(forwardRef(function TerminalPanel(
   {
     stdout,
     stderr,
@@ -41,6 +41,10 @@ export const TerminalPanel = forwardRef(function TerminalPanel(
   const pendingPayloadRef = useRef(null);
   const hasReceivedMessageRef = useRef(false);
   const fallbackTimerRef = useRef(null);
+  const reconnectTimerRef = useRef(null);
+  const pingIntervalRef = useRef(null);
+  const unmountedRef = useRef(false);
+  const pendingStreamRef = useRef({ chunks: [], rafId: 0 });
   const currentStreamRef = useRef({ stdout: '', stderr: '' });
 
   const setRunningState = (val) => {
@@ -48,17 +52,73 @@ export const TerminalPanel = forwardRef(function TerminalPanel(
     if (onRunningChange) onRunningChange(val);
   };
 
-  const appendChunk = (chunk, type = 'stdout') => {
-    setHistory((prev) => {
-      if (prev.length > 0 && prev[prev.length - 1].type === type) {
-        const last = prev[prev.length - 1];
-        return [...prev.slice(0, -1), { ...last, content: last.content + chunk }];
+  const flushOutputChunks = () => {
+    if (pendingStreamRef.current.rafId) {
+      cancelAnimationFrame(pendingStreamRef.current.rafId);
+      pendingStreamRef.current.rafId = 0;
+    }
+    const batch = pendingStreamRef.current.chunks;
+    if (batch.length === 0) return;
+    pendingStreamRef.current.chunks = [];
+
+    let streamDirty = false;
+    for (const item of batch) {
+      if (item.type === 'stdout') {
+        currentStreamRef.current.stdout += item.content;
+        streamDirty = true;
+      } else if (item.type === 'stderr') {
+        currentStreamRef.current.stderr += item.content;
+        streamDirty = true;
       }
-      return [...prev, { type, content: chunk }];
+    }
+
+    setHistory((prev) => {
+      const next = prev.slice();
+      for (const item of batch) {
+        if (next.length > 0 && next[next.length - 1].type === item.type) {
+          next[next.length - 1] = {
+            ...next[next.length - 1],
+            content: next[next.length - 1].content + item.content
+          };
+        } else {
+          next.push(item);
+        }
+      }
+      return next;
     });
+
+    if (streamDirty && onLiveStreamChange) {
+      onLiveStreamChange({ ...currentStreamRef.current });
+    }
+  };
+
+  const appendChunk = (chunk, type = 'stdout', immediate = false) => {
+    const queue = pendingStreamRef.current.chunks;
+    if (queue.length > 0 && queue[queue.length - 1].type === type) {
+      queue[queue.length - 1].content += chunk;
+    } else {
+      queue.push({ type, content: chunk });
+    }
+
+    if (immediate) {
+      flushOutputChunks();
+      return;
+    }
+
+    if (!pendingStreamRef.current.rafId) {
+      pendingStreamRef.current.rafId = requestAnimationFrame(() => {
+        pendingStreamRef.current.rafId = 0;
+        flushOutputChunks();
+      });
+    }
   };
 
   const handleClear = () => {
+    if (pendingStreamRef.current.rafId) {
+      cancelAnimationFrame(pendingStreamRef.current.rafId);
+      pendingStreamRef.current.rafId = 0;
+    }
+    pendingStreamRef.current.chunks = [];
     setHistory([]);
     currentStreamRef.current = { stdout: '', stderr: '' };
     if (onStdinChange) onStdinChange('');
@@ -117,14 +177,18 @@ export const TerminalPanel = forwardRef(function TerminalPanel(
       };
 
       ws.onmessage = (event) => {
-        hasReceivedMessageRef.current = true;
-        if (fallbackTimerRef.current) {
-          clearTimeout(fallbackTimerRef.current);
-          fallbackTimerRef.current = null;
-        }
-
         try {
           const msg = JSON.parse(event.data);
+          if (msg.type === 'pong') {
+            return;
+          }
+
+          hasReceivedMessageRef.current = true;
+          if (fallbackTimerRef.current) {
+            clearTimeout(fallbackTimerRef.current);
+            fallbackTimerRef.current = null;
+          }
+
           if (msg.type === 'started') {
             if (msg.command) {
               setHistory((prev) => {
@@ -137,13 +201,10 @@ export const TerminalPanel = forwardRef(function TerminalPanel(
             }
           } else if (msg.type === 'stdout') {
             appendChunk(msg.data, 'stdout');
-            currentStreamRef.current.stdout += msg.data;
-            if (onLiveStreamChange) onLiveStreamChange({ ...currentStreamRef.current });
           } else if (msg.type === 'stderr') {
             appendChunk(msg.data, 'stderr');
-            currentStreamRef.current.stderr += msg.data;
-            if (onLiveStreamChange) onLiveStreamChange({ ...currentStreamRef.current });
           } else if (msg.type === 'exit') {
+            flushOutputChunks();
             setRunningState(false);
             const seconds = ((msg.durationMs || 0) / 1000).toFixed(2);
             setHistory((prev) => [
@@ -151,9 +212,7 @@ export const TerminalPanel = forwardRef(function TerminalPanel(
               { type: 'info', content: `[Done] exited with code=${msg.exitCode ?? 0} in ${seconds}s` },
             ]);
           } else if (msg.type === 'error') {
-            appendChunk(`\nError: ${msg.message}\n`, 'stderr');
-            currentStreamRef.current.stderr += `\nError: ${msg.message}\n`;
-            if (onLiveStreamChange) onLiveStreamChange({ ...currentStreamRef.current });
+            appendChunk(`\nError: ${msg.message}\n`, 'stderr', true);
             setRunningState(false);
           }
         } catch (e) {
@@ -181,6 +240,14 @@ export const TerminalPanel = forwardRef(function TerminalPanel(
           socketRef.current = null;
         }
         setRunningState(false);
+
+        // Keep WebSocket warm by auto-reconnecting silently when tab stays open
+        if (!unmountedRef.current && projectId) {
+          if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+          reconnectTimerRef.current = setTimeout(() => {
+            if (!unmountedRef.current) setupWebSocket();
+          }, 1500);
+        }
       };
 
       return ws;
@@ -260,13 +327,28 @@ export const TerminalPanel = forwardRef(function TerminalPanel(
     clearTerminal: handleClear
   }));
 
-  // Pre-warm WebSocket connection on mount so Run starts instantly
+  // Pre-warm WebSocket connection & keep alive with 20s heartbeat so Run starts at 0ms
   useEffect(() => {
+    unmountedRef.current = false;
     if (!projectId) return;
     setupWebSocket();
+
+    pingIntervalRef.current = setInterval(() => {
+      if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+        try {
+          socketRef.current.send(JSON.stringify({ type: 'ping' }));
+        } catch {}
+      }
+    }, 20000);
+
     return () => {
-      if (fallbackTimerRef.current) {
-        clearTimeout(fallbackTimerRef.current);
+      unmountedRef.current = true;
+      if (fallbackTimerRef.current) clearTimeout(fallbackTimerRef.current);
+      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+      if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
+      if (pendingStreamRef.current.rafId) {
+        cancelAnimationFrame(pendingStreamRef.current.rafId);
+        pendingStreamRef.current.rafId = 0;
       }
       try {
         socketRef.current?.close();
@@ -276,9 +358,12 @@ export const TerminalPanel = forwardRef(function TerminalPanel(
   }, [projectId]);
 
   useEffect(() => {
-    if (containerRef.current) {
-      containerRef.current.scrollTop = containerRef.current.scrollHeight;
-    }
+    const raf = requestAnimationFrame(() => {
+      if (containerRef.current) {
+        containerRef.current.scrollTop = containerRef.current.scrollHeight;
+      }
+    });
+    return () => cancelAnimationFrame(raf);
   }, [history]);
 
   const handleKeyDown = (e) => {
@@ -433,4 +518,4 @@ export const TerminalPanel = forwardRef(function TerminalPanel(
       </div>
     </div>
   );
-});
+}));

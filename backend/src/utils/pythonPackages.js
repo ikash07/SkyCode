@@ -634,24 +634,11 @@ async function isPackageImportable(modName, pythonCmd, pythonEnv) {
   }
 }
 
-export async function ensureLocalPythonDependencies(snapshotRoot, entryFile, onLog = null) {
-  const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
-  const pythonFallback = process.platform === 'win32' ? 'python3' : 'python';
-  const pythonEnv = getPythonEnvironment(snapshotRoot);
+let globalPythonShimsPromise = null;
 
-  // 1. Always inject universal PyAudio compatibility module into snapshotRoot and siteDirs
-  const pyaudioPath = path.join(snapshotRoot, 'pyaudio.py');
-  if (!(await exists(pyaudioPath))) {
-    await fs.writeFile(pyaudioPath, PYAUDIO_MODULE_CODE, 'utf8').catch(() => {});
-  }
+function ensureGlobalPythonShims() {
+  if (globalPythonShimsPromise) return globalPythonShimsPromise;
 
-  // 2. Always inject sitecustomize.py cloud bridge into snapshotRoot
-  const sitecustomizePath = path.join(snapshotRoot, 'sitecustomize.py');
-  if (!(await exists(sitecustomizePath))) {
-    await fs.writeFile(sitecustomizePath, SITECUSTOMIZE_CODE, 'utf8').catch(() => {});
-  }
-
-  // Inject universal shims directly into site-packages directories so any package (e.g. SpeechRecognition) finds pyaudio
   const homeDir = process.env.HOME || (process.platform === 'win32' ? process.env.USERPROFILE : '/home/render');
   const candidateSiteDirs = [
     path.join(homeDir || '', '.local', 'lib', 'python3.11', 'site-packages'),
@@ -659,19 +646,41 @@ export async function ensureLocalPythonDependencies(snapshotRoot, entryFile, onL
     '/opt/render/.local/lib/python3.11/site-packages',
     '/opt/render/.local/lib/python3.12/site-packages'
   ];
-  for (const sDir of candidateSiteDirs) {
-    try {
-      await fs.mkdir(sDir, { recursive: true });
-      const shimFile = path.join(sDir, 'pyaudio.py');
-      if (!(await exists(shimFile))) {
-        await fs.writeFile(shimFile, PYAUDIO_MODULE_CODE, 'utf8');
-      }
-      const scFile = path.join(sDir, 'sitecustomize.py');
-      if (!(await exists(scFile))) {
-        await fs.writeFile(scFile, SITECUSTOMIZE_CODE, 'utf8');
-      }
-    } catch {}
-  }
+
+  globalPythonShimsPromise = Promise.all(
+    candidateSiteDirs.map(async (sDir) => {
+      try {
+        await fs.mkdir(sDir, { recursive: true });
+        await Promise.all([
+          exists(path.join(sDir, 'pyaudio.py')).then((ok) =>
+            ok ? null : fs.writeFile(path.join(sDir, 'pyaudio.py'), PYAUDIO_MODULE_CODE, 'utf8')
+          ),
+          exists(path.join(sDir, 'sitecustomize.py')).then((ok) =>
+            ok ? null : fs.writeFile(path.join(sDir, 'sitecustomize.py'), SITECUSTOMIZE_CODE, 'utf8')
+          )
+        ]);
+      } catch {}
+    })
+  );
+
+  return globalPythonShimsPromise;
+}
+
+export async function ensureLocalPythonDependencies(snapshotRoot, entryFile, onLog = null) {
+  const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
+  const pythonFallback = process.platform === 'win32' ? 'python3' : 'python';
+  const pythonEnv = getPythonEnvironment(snapshotRoot);
+
+  // Run snapshot shim writes, one-time global site-packages shim setup, and import detection in parallel
+  const pyaudioPath = path.join(snapshotRoot, 'pyaudio.py');
+  const sitecustomizePath = path.join(snapshotRoot, 'sitecustomize.py');
+
+  const [, , , packages] = await Promise.all([
+    exists(pyaudioPath).then((ok) => (ok ? null : fs.writeFile(pyaudioPath, PYAUDIO_MODULE_CODE, 'utf8').catch(() => {}))),
+    exists(sitecustomizePath).then((ok) => (ok ? null : fs.writeFile(sitecustomizePath, SITECUSTOMIZE_CODE, 'utf8').catch(() => {}))),
+    ensureGlobalPythonShims(),
+    detectPythonDependencies(snapshotRoot, entryFile)
+  ]);
 
   async function pipInstall(installArgs) {
     const baseArgs = ['-m', 'pip', 'install', ...installArgs, '--quiet', '--disable-pip-version-check', '--no-cache-dir', '--no-warn-script-location'];
@@ -715,11 +724,12 @@ export async function ensureLocalPythonDependencies(snapshotRoot, entryFile, onL
     }
   }
 
-  // 4. Detect and install third-party packages from imports across the project
-  const packages = await detectPythonDependencies(snapshotRoot, entryFile);
+  // 4. Install any detected third-party packages if not already verified importable
   if (packages.length === 0) {
     return;
   }
+
+  const homeDir = process.env.HOME || (process.platform === 'win32' ? process.env.USERPROFILE : '/home/render');
 
   // Fast path: if all packages were already verified importable on this instance, skip immediately (0ms!)
   const unverified = packages.filter((pkg) => !verifiedImportableCache.has(pkg));

@@ -151,10 +151,17 @@ export async function ensureLocalNodeDependencies(snapshotRoot, entryFile, onLog
 
   if (hasPackageJson && packages.length === 0) {
     try {
-      const nodeModules = path.join(snapshotRoot, 'node_modules');
-      if (!(await exists(nodeModules))) {
-        if (onLog) onLog('[SkyCode] Installing dependencies from package.json...\r\n');
-        await runShort(npmCmd, ['install', '--no-audit', '--no-fund', '--prefer-offline'], snapshotRoot, 120);
+      const pkgRaw = await fs.readFile(packageJsonPath, 'utf8').catch(() => '{}');
+      const pkgJson = JSON.parse(pkgRaw);
+      const hasDeps =
+        Object.keys(pkgJson.dependencies || {}).length > 0 ||
+        Object.keys(pkgJson.devDependencies || {}).length > 0;
+      if (hasDeps) {
+        const nodeModules = path.join(snapshotRoot, 'node_modules');
+        if (!(await exists(nodeModules))) {
+          if (onLog) onLog('[SkyCode] Installing dependencies from package.json...\r\n');
+          await runShort(npmCmd, ['install', '--no-audit', '--no-fund', '--prefer-offline'], snapshotRoot, 120);
+        }
       }
     } catch {
       // Ignore failures

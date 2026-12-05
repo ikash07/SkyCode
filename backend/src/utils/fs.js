@@ -30,7 +30,9 @@ export async function writeTextFile(targetPath, content) {
 }
 
 export async function copyDirectory(source, destination) {
-  await fs.rm(destination, { recursive: true, force: true });
+  if (await exists(destination)) {
+    await fs.rm(destination, { recursive: true, force: true });
+  }
   await fs.mkdir(destination, { recursive: true });
   await fs.cp(source, destination, {
     recursive: true,

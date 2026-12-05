@@ -549,9 +549,11 @@ export function WorkspacePage() {
       fileContentsRef.current[canonicalTarget] ??
       matchedDoc?.content;
 
-    // 5. Fire background file saves non-blockingly so execution is instant (0ms delay)
+    const usingInteractiveTerminal = Boolean(terminalRef.current && terminalRef.current.startInteractiveExecution);
+
+    // 5. Save non-active dirty tabs in background; active entry file is saved atomically over WS when interactive
     try {
-      if (typeof contentToSave === 'string' && contentToSave.length > 0) {
+      if (!usingInteractiveTerminal && typeof contentToSave === 'string' && contentToSave.length > 0) {
         saveFileRequest(projectId, canonicalTarget, contentToSave).catch(() => {});
         if (targetFile !== canonicalTarget) {
           saveFileRequest(projectId, targetFile, contentToSave).catch(() => {});

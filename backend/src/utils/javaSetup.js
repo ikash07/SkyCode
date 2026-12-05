@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { exists } from './fs.js';
 
 let setupPromise = null;
+let cachedJavaPaths = null;
 
 /**
  * Resolves the path to `javac` and `java` binaries.
@@ -14,6 +15,10 @@ let setupPromise = null;
  * @returns {Promise<{ javac: string, java: string }>}
  */
 export async function ensureJavaJdk(onLog = null) {
+  if (cachedJavaPaths) {
+    return cachedJavaPaths;
+  }
+
   const homeDir = process.env.HOME || (process.platform === 'win32' ? process.env.USERPROFILE : '/home/render');
   const localJdkBin = path.join(homeDir || '', '.local', 'jdk', 'bin');
   const localJavac = path.join(localJdkBin, process.platform === 'win32' ? 'javac.exe' : 'javac');
@@ -21,18 +26,21 @@ export async function ensureJavaJdk(onLog = null) {
 
   // 1. Check if local JDK is already extracted
   if ((await exists(localJavac)) && (await exists(localJava))) {
-    return { javac: localJavac, java: localJava };
+    cachedJavaPaths = { javac: localJavac, java: localJava };
+    return cachedJavaPaths;
   }
 
   // 2. Check if javac is available on system PATH
   const isSystemAvailable = await checkCommandAvailable('javac');
   if (isSystemAvailable) {
-    return { javac: 'javac', java: 'java' };
+    cachedJavaPaths = { javac: 'javac', java: 'java' };
+    return cachedJavaPaths;
   }
 
   // 3. If running on Windows or non-Linux, return system commands
   if (process.platform !== 'linux') {
-    return { javac: 'javac', java: 'java' };
+    cachedJavaPaths = { javac: 'javac', java: 'java' };
+    return cachedJavaPaths;
   }
 
   // 4. On Linux (e.g. Render), download and extract Adoptium Temurin OpenJDK 17

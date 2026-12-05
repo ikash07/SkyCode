@@ -71,6 +71,7 @@ export function setupTerminalSocket(server) {
     let accumulatedStderr = '';
     let accumulatedStdin = '';
     let startTime = 0;
+    const socketProjectCache = new Map();
 
     const url = new URL(req.url, `http://${req.headers.host}`);
     const queryToken = url.searchParams.get('token');
@@ -110,14 +111,21 @@ export function setupTerminalSocket(server) {
           }
 
           currentProjectId = message.projectId;
-          const project = await getProjectDetails(currentProjectId, currentUserId);
+          const cacheKey = `${currentProjectId}:${currentUserId}`;
+          let project = socketProjectCache.get(cacheKey);
+          if (!project) {
+            project = await getProjectDetails(currentProjectId, currentUserId);
+            socketProjectCache.set(cacheKey, project);
+          }
           const resolvedEntry = message.entryFile.replace(/^\/+/, '').replace(/\\+/g, '/');
 
           // Direct instant write of edited code: eliminates pre-execution HTTP roundtrip latency completely!
+          let wroteContent = false;
           if (typeof message.content === 'string' && message.content.length > 0) {
             const targetPath = path.join(project.rootPath, resolvedEntry);
             await fs.mkdir(path.dirname(targetPath), { recursive: true });
             await fs.writeFile(targetPath, message.content, 'utf8');
+            wroteContent = true;
             FileEntry.updateOne(
               { projectId: currentProjectId, path: resolvedEntry },
               { $set: { content: message.content, size: Buffer.byteLength(message.content, 'utf8'), updatedAt: new Date() } },
@@ -125,8 +133,7 @@ export function setupTerminalSocket(server) {
             ).catch(() => {});
           }
 
-          const entryExists = await exists(path.join(project.rootPath, resolvedEntry));
-          if (!entryExists) {
+          if (!wroteContent && !(await exists(path.join(project.rootPath, resolvedEntry)))) {
             ws.send(JSON.stringify({ type: 'error', message: 'Entry file does not exist' }));
             return;
           }
