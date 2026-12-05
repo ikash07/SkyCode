@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="frontend/public/logo-card.png" alt="SkyCode Online IDE" width="220" />
+<img src="frontend/public/logo-icon.png" alt="SkyCode Online IDE" width="96" height="96" />
 
 # SkyCode — Online Cloud IDE
 
 **Code, run, and iterate directly from your browser with zero setup.**
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-skycode.vercel.app-FFD93D?style=for-the-badge&logo=vercel&logoColor=000000&labelColor=000000)](https://skycode.vercel.app)
-[![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react&logoColor=000000&labelColor=1A1A1A)](https://react.dev/)
-[![Node.js](https://img.shields.io/badge/Express-Node.js-6BCB77?style=for-the-badge&logo=node.js&logoColor=000000&labelColor=1A1A1A)](https://nodejs.org/)
-[![MongoDB](https://img.shields.io/badge/MongoDB-Persistence-47A248?style=for-the-badge&logo=mongodb&logoColor=FFFFFF&labelColor=1A1A1A)](https://www.mongodb.com/)
-[![Docker](https://img.shields.io/badge/Docker-Sandboxed-2496ED?style=for-the-badge&logo=docker&logoColor=FFFFFF&labelColor=1A1A1A)](https://www.docker.com/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-skycode.vercel.app-FFD93D?style=flat-square&logo=vercel&logoColor=000000&labelColor=000000)](https://skycode.vercel.app)
+[![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=000000&labelColor=1A1A1A)](https://react.dev/)
+[![Node.js](https://img.shields.io/badge/Express-Node.js-6BCB77?style=flat-square&logo=node.js&logoColor=000000&labelColor=1A1A1A)](https://nodejs.org/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Persistence-47A248?style=flat-square&logo=mongodb&logoColor=FFFFFF&labelColor=1A1A1A)](https://www.mongodb.com/)
+[![Docker](https://img.shields.io/badge/Docker-Sandboxed-2496ED?style=flat-square&logo=docker&logoColor=FFFFFF&labelColor=1A1A1A)](https://www.docker.com/)
 
 </div>
 
