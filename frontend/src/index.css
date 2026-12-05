@@ -418,6 +418,11 @@ body {
   animation: nb-fade-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* Silky smooth pure-opacity page fade-in (GPU compositor only, zero layout shift) */
+.nb-page-fade {
+  animation: nb-fade-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* Super smooth continuous infinite progress bar */
 @keyframes nb-progress-infinite {
   0% {
@@ -548,7 +553,9 @@ body {
 /* Reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   .nb-spin-slow,
-  .nb-in {
+  .nb-in,
+  .nb-page-fade,
+  .nb-page-enter {
     animation: none !important;
     transition: none !important;
   }

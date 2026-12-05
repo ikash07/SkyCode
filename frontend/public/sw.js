@@ -1,7 +1,7 @@
 // SkyCode Ultra-High Performance Service Worker
 // Enables sub-millisecond (<1ms) response times for repeat visits, clicks, and page refreshes.
 
-const CACHE_NAME = 'skycode-v2';
+const CACHE_NAME = 'skycode-v4';
 const PRECACHE_URLS = [
   '/',
   '/login',
@@ -54,18 +54,17 @@ self.addEventListener('fetch', (event) => {
   // 1. Navigation requests (HTML document loads, links, refreshes)
   // Serve cached index.html immediately in <1ms while refreshing cache in background
   if (request.mode === 'navigate') {
-    event.respondWith(
-      caches.match('/index.html').then((cachedResponse) => {
-        const fetchPromise = fetch(request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone));
-          }
-          return networkResponse;
-        }).catch(() => cachedResponse);
+    const networkFetch = fetch(request).then((networkResponse) => {
+      if (networkResponse && networkResponse.status === 200) {
+        const clone = networkResponse.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone));
+      }
+      return networkResponse;
+    });
 
-        return cachedResponse || fetchPromise;
-      })
+    event.waitUntil(networkFetch.catch(() => {}));
+    event.respondWith(
+      caches.match('/index.html').then((cachedResponse) => cachedResponse || networkFetch)
     );
     return;
   }

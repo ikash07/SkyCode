@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" style="background: #FFFDF5;">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -19,8 +19,9 @@
     <meta property="og:description" content="A powerful online IDE with Docker-based code execution. Code, run and deploy from your browser." />
     <meta property="og:image" content="/logo-card.png" />
 
-    <!-- Local Space Grotesk Font Preload for 0ms Instant Rendering -->
+    <!-- Preload critical font and logo so zero pop-in occurs during fade-in -->
     <link rel="preload" href="/fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/logo-icon.png" as="image" />
     <style>
       @font-face {
         font-family: 'Space Grotesk';
@@ -29,123 +30,14 @@
         font-display: swap;
         src: url('/fonts/space-grotesk.woff2') format('woff2');
       }
-      * { box-sizing: border-box; }
-      body {
+      html, body {
         margin: 0;
         padding: 0;
         background: #FFFDF5;
         font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
         min-height: 100vh;
         -webkit-font-smoothing: antialiased;
-      }
-      .pre-shell {
-        position: relative;
-        display: flex;
-        min-height: 100vh;
-        width: 100%;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        padding: 56px 12px;
-        background: #FFFDF5;
-      }
-      .pre-marquee {
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        background: #000;
-        color: #FFD93D;
-        border-bottom: 2px solid #000;
-        padding: 6px 16px;
-        font-size: 0.72rem;
-        font-weight: 900;
-        letter-spacing: 0.2em;
-        text-transform: uppercase;
-        display: flex;
-        align-items: center;
-        gap: 20px;
-        z-index: 30;
-        user-select: none;
-        overflow: hidden;
-        white-space: nowrap;
-      }
-      .pre-card {
-        position: relative;
-        width: 100%;
-        max-width: 420px;
-        margin: auto;
-        border: 3px solid #000;
-        box-shadow: 8px 8px 0px 0px #000;
-        background: #FFFFFF;
-        z-index: 10;
-      }
-      .pre-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 16px 20px;
-        background: #FFD93D;
-        border-bottom: 3px solid #000;
-      }
-      .pre-body {
-        padding: 24px 20px;
-      }
-      .pre-tabs {
-        display: flex;
-        border: 3px solid #000;
-        margin-bottom: 20px;
-      }
-      .pre-tab-active {
-        flex: 1;
-        padding: 12px;
-        background: #000;
-        color: #FFD93D;
-        font-weight: 900;
-        font-size: 0.85rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        text-align: center;
-      }
-      .pre-tab-inactive {
-        flex: 1;
-        padding: 12px;
-        background: #F5F3E8;
-        color: #000;
-        font-weight: 900;
-        font-size: 0.85rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        text-align: center;
-      }
-      .pre-input {
-        width: 100%;
-        height: 48px;
-        border: 3px solid #000;
-        background: #FFF;
-        padding: 12px 16px;
-        font-family: inherit;
-        font-weight: 700;
-        font-size: 1rem;
-        margin-top: 6px;
-      }
-      .pre-btn {
-        width: 100%;
-        height: 52px;
-        background: #000;
-        color: #FFFDF5;
-        border: 3px solid #000;
-        box-shadow: 4px 4px 0px 0px #000;
-        font-family: inherit;
-        font-weight: 900;
-        font-size: 0.95rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        margin-top: 16px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
+        -moz-osx-font-smoothing: grayscale;
       }
     </style>
 
@@ -157,61 +49,7 @@
     </script>
   </head>
   <body>
-    <div id="root">
-      <div class="pre-shell">
-        <div class="pre-marquee">
-          <span>SKYCODE IDE</span>
-          <span>SKYCODE IDE</span>
-          <span>SKYCODE IDE</span>
-          <span>SKYCODE IDE</span>
-          <span>SKYCODE IDE</span>
-        </div>
-        <div class="pre-card">
-          <div class="pre-header">
-            <div style="display:flex;align-items:center;gap:12px;">
-              <div style="width:40px;height:40px;background:#280736;border:2px solid #000;box-shadow:2px 2px 0 0 #000;display:flex;align-items:center;justify-content:center;overflow:hidden;">
-                <img src="/logo-icon.png" alt="SkyCode" width="40" height="40" style="width:100%;height:100%;object-fit:cover;" />
-              </div>
-              <div>
-                <div style="font-weight:900;font-size:1.25rem;text-transform:uppercase;letter-spacing:-0.03em;color:#000;line-height:1;">SkyCode</div>
-                <div style="font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:0.2em;color:rgba(0,0,0,0.6);margin-top:2px;">Online IDE</div>
-              </div>
-            </div>
-            <div style="background:#FF6B6B;border:2px solid #000;box-shadow:2px 2px 0 0 #000;padding:3px 10px;transform:rotate(-2deg);font-size:12px;font-weight:900;text-transform:uppercase;color:#fff;">
-              Sign In
-            </div>
-          </div>
-          <div class="pre-body">
-            <div class="pre-tabs">
-              <div class="pre-tab-active">Login</div>
-              <div class="pre-tab-inactive">Register</div>
-            </div>
-            <div style="margin-bottom:16px;">
-              <label style="font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:0.1em;color:#000;">Email</label>
-              <input class="pre-input" placeholder="you@example.com" readonly />
-            </div>
-            <div style="margin-bottom:16px;">
-              <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
-                <label style="font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:0.1em;color:#000;">Password</label>
-                <span style="font-size:12px;font-weight:900;text-transform:uppercase;color:#FF6B6B;text-decoration:underline;">Forgot?</span>
-              </div>
-              <input class="pre-input" type="password" placeholder="••••••••••••" readonly />
-            </div>
-            <button class="pre-btn" type="button">Sign In →</button>
-          </div>
-        </div>
-        <div style="margin-top:20px;padding:6px 14px;border:2px solid #000;box-shadow:3px 3px 0 0 #000;background:#fff;transform:rotate(-1deg);font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:0.15em;color:#555;">
-          Code · Create · Deploy
-        </div>
-      </div>
-    </div>
-    <script>
-      // If user has a valid active session, clear the static login shell immediately
-      if (localStorage.getItem('skycode_token')) {
-        var r = document.getElementById('root');
-        if (r) r.innerHTML = '';
-      }
-    </script>
+    <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

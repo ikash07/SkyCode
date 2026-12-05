@@ -56,7 +56,7 @@ export function AuthPage() {
 
   return (
     <div
-      className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center px-3 py-14 sm:px-6 sm:py-16 overflow-x-hidden overflow-y-auto"
+      className="nb-page-fade relative flex min-h-[100dvh] w-full flex-col items-center justify-center px-3 py-14 sm:px-6 sm:py-16 overflow-x-hidden overflow-y-auto"
       style={{ background: 'var(--color-canvas)' }}
     >
       {/* ── Background dot grid ── */}
@@ -90,7 +90,7 @@ export function AuthPage() {
         <div className="nb-marquee-track">
           {/* Track 1 */}
           <div className="flex items-center shrink-0">
-            {Array.from({ length: 18 }).map((_, i) => (
+            {Array.from({ length: 12 }).map((_, i) => (
               <span key={`t1-${i}`} className="inline-flex items-center gap-2 mx-4 sm:mx-5 shrink-0">
                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="shrink-0" aria-hidden="true">
                   <rect width="14" height="14" rx="2" fill="#280736" stroke="#000" strokeWidth="1.5" />
@@ -102,7 +102,7 @@ export function AuthPage() {
           </div>
           {/* Track 2 (clone for gapless infinite scroll) */}
           <div className="flex items-center shrink-0" aria-hidden="true">
-            {Array.from({ length: 18 }).map((_, i) => (
+            {Array.from({ length: 12 }).map((_, i) => (
               <span key={`t2-${i}`} className="inline-flex items-center gap-2 mx-4 sm:mx-5 shrink-0">
                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="shrink-0" aria-hidden="true">
                   <rect width="14" height="14" rx="2" fill="#280736" stroke="#000" strokeWidth="1.5" />
@@ -147,7 +147,7 @@ export function AuthPage() {
                 overflow: 'hidden',
               }}
             >
-              <img src="/logo-icon.png" alt="SkyCode" className="w-full h-full object-cover" />
+              <img src="/logo-icon.png" alt="SkyCode" width={40} height={40} decoding="sync" className="w-full h-full object-cover" />
             </div>
             <div className="min-w-0">
               <div className="font-black text-lg sm:text-xl uppercase tracking-tight text-black leading-none truncate">
