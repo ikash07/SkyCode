@@ -48,6 +48,8 @@ export function WorkspacePage() {
   const [sidebarView, setSidebarView] = useState('explorer');
   const [currentProjectId, setCurrentProjectId] = useState(projectId);
   const [isWorkspaceReady, setIsWorkspaceReady] = useState(() => hasCachedWorkspace(initialWorkspace));
+  const [isEditorReady, setIsEditorReady] = useState(false);
+  const [overlayPhase, setOverlayPhase] = useState('visible'); // 'visible' | 'fading' | 'hidden'
   const [project, setProject] = useState(() => initialWorkspace?.project || null);
   const [tree, setTree] = useState(() => initialWorkspace?.tree || []);
   const [openFiles, setOpenFiles] = useState(() => initialWorkspace?.openFiles || []);
@@ -57,6 +59,7 @@ export function WorkspacePage() {
   const [latestExecution, setLatestExecution] = useState(() => initialWorkspace?.history?.[0] ?? null);
 
   const autosaveTimer = useRef(null);
+  const editorMountedOnceRef = useRef(false);
   const fileContentsRef = useRef(
     buildFileContentsMap(initialWorkspace?.allFiles, initialWorkspace?.openFiles)
   );
@@ -78,6 +81,8 @@ export function WorkspacePage() {
     const cachedActive = cached?.activeFile || (cachedOpenFiles[0]?.path ?? null);
 
     setIsWorkspaceReady(hasCachedWorkspace(cached));
+    setIsEditorReady(editorMountedOnceRef.current);
+    setOverlayPhase('visible');
     setProject(cachedProject);
     setTree(cachedTree);
     setOpenFiles(cachedOpenFiles);
@@ -89,6 +94,37 @@ export function WorkspacePage() {
     openFilesRef.current = cachedOpenFiles;
     projectRef.current = cachedProject;
   }
+
+  const handleEditorReady = useCallback(() => {
+    editorMountedOnceRef.current = true;
+    setIsEditorReady(true);
+  }, []);
+
+  // Dismiss Loading Workspace overlay smoothly only once BOTH project files/code AND Monaco editor are 100% ready
+  useEffect(() => {
+    if (overlayPhase !== 'visible') return;
+    if (!isWorkspaceReady || !project) return;
+
+    if (isEditorReady || !activeFile) {
+      const raf = requestAnimationFrame(() => {
+        setOverlayPhase('fading');
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+
+    const safetyTimer = window.setTimeout(() => {
+      setOverlayPhase('fading');
+    }, 1500);
+    return () => window.clearTimeout(safetyTimer);
+  }, [overlayPhase, isWorkspaceReady, project, isEditorReady, activeFile]);
+
+  useEffect(() => {
+    if (overlayPhase !== 'fading') return;
+    const timer = window.setTimeout(() => {
+      setOverlayPhase('hidden');
+    }, 260);
+    return () => window.clearTimeout(timer);
+  }, [overlayPhase]);
   const [bottomTab, setBottomTab] = useState('terminal');
   const [stdin, setStdin] = useState('');
   const [busy, setBusy] = useState(false);
@@ -780,45 +816,50 @@ export function WorkspacePage() {
     }
   };
 
-  if (!isWorkspaceReady || !project) {
-    return (
-      <div
-        className="fixed inset-0 z-[9999] flex items-center justify-center p-4 nb-grid-bg transition-opacity duration-300"
-        style={{ background: 'var(--color-canvas)' }}
-      >
+  return (
+    <>
+      {overlayPhase !== 'hidden' && (
         <div
-          className="flex flex-col items-center gap-3.5 px-8 py-7 nb-fade-in w-full max-w-xs text-center"
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 nb-grid-bg"
           style={{
-            background: '#FFD93D',
-            border: '3px solid #000',
-            boxShadow: '8px 8px 0px 0px #000',
+            background: 'var(--color-canvas)',
+            opacity: overlayPhase === 'fading' ? 0 : 1,
+            pointerEvents: overlayPhase === 'fading' ? 'none' : 'auto',
+            transition: 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+            willChange: 'opacity',
           }}
         >
           <div
-            className="flex items-center justify-center overflow-hidden"
+            className="flex flex-col items-center gap-3.5 px-8 py-7 nb-fade-in w-full max-w-xs text-center select-none"
             style={{
-              width: 62,
-              height: 62,
-              background: '#280736',
+              background: '#FFD93D',
               border: '3px solid #000',
-              boxShadow: '4px 4px 0px 0px #000',
+              boxShadow: '8px 8px 0px 0px #000',
             }}
           >
-            <img src="/logo-icon.png" alt="SkyCode" className="w-full h-full object-cover" />
-          </div>
-          <div className="text-2xl font-black uppercase tracking-tight text-black">SkyCode</div>
-          <div className="text-xs font-black uppercase tracking-widest text-black/75">Loading Workspace…</div>
-          <div className="w-full h-2.5 bg-black/15 border-2 border-black mt-2 overflow-hidden">
-            <div className="h-full bg-black nb-progress-infinite" />
+            <div
+              className="flex items-center justify-center overflow-hidden"
+              style={{
+                width: 62,
+                height: 62,
+                background: '#280736',
+                border: '3px solid #000',
+                boxShadow: '4px 4px 0px 0px #000',
+              }}
+            >
+              <img src="/logo-icon.png" alt="SkyCode" width={62} height={62} decoding="sync" className="w-full h-full object-cover" />
+            </div>
+            <div className="text-2xl font-black uppercase tracking-tight text-black">SkyCode</div>
+            <div className="text-xs font-black uppercase tracking-widest text-black/75">Loading Workspace…</div>
+            <div className="w-full h-2.5 bg-black/15 border-2 border-black mt-2 overflow-hidden">
+              <div className="h-full bg-black nb-progress-infinite" />
+            </div>
           </div>
         </div>
-      </div>
-    );
-  }
+      )}
 
-  return (
-    <AppShell projectName={project.name}>
-      <div className="flex flex-col md:grid h-auto md:h-[calc(100vh-95px)] md:grid-cols-[60px_280px_1fr] gap-3 nb-page-enter">
+      <AppShell projectName={project?.name || 'Workspace'}>
+        <div className="flex flex-col md:grid h-auto md:h-[calc(100vh-95px)] md:grid-cols-[60px_280px_1fr] gap-3">
         {/* Left Sidebar */}
         <Sidebar
           active={sidebarView}
@@ -854,7 +895,7 @@ export function WorkspacePage() {
           ) : null}
           {sidebarView === 'settings' ? (
             <SettingsPanel
-              project={project}
+              project={project || {}}
               onAutoSaveChange={(enabled) => void updateSettings({ settings: { autoSave: enabled } })}
               onFontSizeChange={(fontSize) => void updateSettings({ settings: { fontSize } })}
             />
@@ -908,7 +949,7 @@ export function WorkspacePage() {
                   color: '#000',
                 }}
               >
-                {project.language}
+                {project?.language || 'python'}
               </span>
 
               <button
@@ -938,10 +979,11 @@ export function WorkspacePage() {
                 projectId={projectId}
                 filePath={activeFile || ''}
                 value={activeContent}
+                onReady={handleEditorReady}
                 onChange={(nextContent) => {
                   if (!activeFile) return;
                   updateOpenFile(activeFile, nextContent, true);
-                  if (projectRef.current?.settings.autoSave) {
+                  if (projectRef.current?.settings?.autoSave) {
                     triggerAutosave(activeFile);
                   }
                 }}
@@ -1052,7 +1094,7 @@ export function WorkspacePage() {
               )}
               <span>{
                 (() => {
-                  const currentLang = activeFile ? detectLanguageFromPath(activeFile) : (project.language || 'python');
+                  const currentLang = activeFile ? detectLanguageFromPath(activeFile) : (project?.language || 'python');
                   if (currentLang === 'python') return 'Python 3.11.6';
                   if (currentLang === 'javascript') return 'Node.js';
                   if (currentLang === 'c') return 'GCC C17';
@@ -1157,5 +1199,6 @@ export function WorkspacePage() {
         </div>
       ) : null}
     </AppShell>
+    </>
   );
 }

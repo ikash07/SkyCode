@@ -1,7 +1,7 @@
 // SkyCode Ultra-High Performance Service Worker
 // Enables sub-millisecond (<1ms) response times for repeat visits, clicks, and page refreshes.
 
-const CACHE_NAME = 'skycode-v7';
+const CACHE_NAME = 'skycode-v8';
 const MONACO_CACHE_NAME = 'skycode-monaco-v1';
 const PRECACHE_URLS = [
   '/index.html',

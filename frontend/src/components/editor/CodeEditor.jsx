@@ -2,12 +2,16 @@ import { useRef, useEffect, memo } from 'react';
 import Editor from '@monaco-editor/react';
 import { editorLanguage } from '../../utils/language';
 
-export const CodeEditor = memo(function CodeEditor({ projectId, filePath, value, onChange, fontSize = 14, theme = 'dark' }) {
+export const CodeEditor = memo(function CodeEditor({ projectId, filePath, value, onChange, onReady, fontSize = 14, theme = 'dark' }) {
   const language = filePath ? editorLanguage(filePath) : 'plaintext';
   const editorRef = useRef(null);
   const monacoRef = useRef(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
+  const latestPropsRef = useRef({ projectId, filePath, value, language });
+  latestPropsRef.current = { projectId, filePath, value, language };
   const isInternalChange = useRef(false);
 
   // 1. Instant file switching effect (only runs when active file, language, or projectId changes)
@@ -32,6 +36,7 @@ export const CodeEditor = memo(function CodeEditor({ projectId, filePath, value,
     if (editor.getModel() !== model) {
       editor.setModel(model);
     }
+    onReadyRef.current?.();
   }, [filePath, language, projectId]);
 
   // 2. External value sync (only runs when file is loaded from network or starter files)
@@ -274,12 +279,15 @@ export const CodeEditor = memo(function CodeEditor({ projectId, filePath, value,
       }
     });
 
-    // Initialize active file model on mount
-    if (filePath) {
-      const uri = monacoInstance.Uri.parse(`file:///${projectId || 'global'}/${filePath.replace(/^\/+/, '')}`);
+    // Initialize active file model on mount using freshest props
+    const latest = latestPropsRef.current;
+    if (latest.filePath) {
+      const uri = monacoInstance.Uri.parse(`file:///${latest.projectId || 'global'}/${latest.filePath.replace(/^\/+/, '')}`);
       let model = monacoInstance.editor.getModel(uri);
       if (!model) {
-        model = monacoInstance.editor.createModel(value ?? '', language, uri);
+        model = monacoInstance.editor.createModel(latest.value ?? '', latest.language, uri);
+      } else if (latest.value !== undefined && model.getValue() !== latest.value) {
+        model.setValue(latest.value);
       }
       editor.setModel(model);
     }
@@ -290,6 +298,11 @@ export const CodeEditor = memo(function CodeEditor({ projectId, filePath, value,
       if (onChangeRef.current) {
         onChangeRef.current(currentValue);
       }
+    });
+
+    editor.layout();
+    requestAnimationFrame(() => {
+      onReadyRef.current?.();
     });
   };
 
