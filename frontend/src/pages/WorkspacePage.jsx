@@ -26,68 +26,69 @@ import {
 import { useThemeMode } from '../hooks/useThemeMode';
 import { detectLanguageFromPath, guessEntryFile } from '../utils/language';
 import { addNodeToTree, removeNodeFromTree, renameNodeInTree } from '../utils/tree';
+import {
+  buildFileContentsMap,
+  getInFlightProjectPrefetch,
+  prefetchWorkspaceAssets,
+  readWorkspaceCache,
+  writeWorkspaceCache
+} from '../utils/workspaceCache';
 import { Play, Terminal, Cloud } from 'lucide-react';
+
+const hasCachedWorkspace = (cached) =>
+  Boolean(cached?.project && ((cached.tree && cached.tree.length > 0) || (cached.openFiles && cached.openFiles.length > 0)));
 
 export function WorkspacePage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
   const { theme } = useThemeMode();
-  const wsCacheKey = `skycode_ws_${projectId}`;
 
-  const initialWorkspace = useMemo(() => {
-    if (!projectId) return null;
-    try {
-      const saved = localStorage.getItem(wsCacheKey);
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  }, [projectId]);
+  const initialWorkspace = useMemo(() => readWorkspaceCache(projectId), [projectId]);
 
   const [sidebarView, setSidebarView] = useState('explorer');
   const [currentProjectId, setCurrentProjectId] = useState(projectId);
-  const [isWorkspaceReady, setIsWorkspaceReady] = useState(false);
+  const [isWorkspaceReady, setIsWorkspaceReady] = useState(() => hasCachedWorkspace(initialWorkspace));
   const [project, setProject] = useState(() => initialWorkspace?.project || null);
   const [tree, setTree] = useState(() => initialWorkspace?.tree || []);
   const [openFiles, setOpenFiles] = useState(() => initialWorkspace?.openFiles || []);
   const [activeFile, setActiveFile] = useState(() => initialWorkspace?.activeFile || (initialWorkspace?.openFiles?.[0]?.path ?? null));
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [latestExecution, setLatestExecution] = useState(() => initialWorkspace?.history?.[0] ?? null);
+
+  const autosaveTimer = useRef(null);
+  const fileContentsRef = useRef(
+    buildFileContentsMap(initialWorkspace?.allFiles, initialWorkspace?.openFiles)
+  );
+  const activeFileRef = useRef(activeFile);
+  activeFileRef.current = activeFile;
+  const openFilesRef = useRef(openFiles);
+  openFilesRef.current = openFiles;
+  const projectRef = useRef(project);
+  projectRef.current = project;
 
   // Synchronously adjust state during render when switching projects (0ms instant transition, zero frame lag)
   if (currentProjectId !== projectId) {
     setCurrentProjectId(projectId);
-    setIsWorkspaceReady(false);
 
-    let cached = null;
-    try {
-      const saved = localStorage.getItem(`skycode_ws_${projectId}`);
-      if (saved) cached = JSON.parse(saved);
-    } catch {}
-
+    const cached = readWorkspaceCache(projectId);
     const cachedProject = cached?.project || null;
     const cachedTree = Array.isArray(cached?.tree) ? cached.tree : [];
     const cachedOpenFiles = Array.isArray(cached?.openFiles) ? cached.openFiles : [];
     const cachedActive = cached?.activeFile || (cachedOpenFiles[0]?.path ?? null);
 
+    setIsWorkspaceReady(hasCachedWorkspace(cached));
     setProject(cachedProject);
     setTree(cachedTree);
     setOpenFiles(cachedOpenFiles);
     setActiveFile(cachedActive);
+    setLatestExecution(cached?.history?.[0] ?? null);
 
-    const contentsMap = {};
-    for (const f of cachedOpenFiles) {
-      if (f.path && f.content !== undefined) {
-        contentsMap[f.path] = f.content;
-        contentsMap[f.path.toLowerCase()] = f.content;
-      }
-    }
-    fileContentsRef.current = contentsMap;
+    fileContentsRef.current = buildFileContentsMap(cached?.allFiles, cachedOpenFiles);
     activeFileRef.current = cachedActive;
     openFilesRef.current = cachedOpenFiles;
     projectRef.current = cachedProject;
   }
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState([]);
-  const [latestExecution, setLatestExecution] = useState(null);
   const [bottomTab, setBottomTab] = useState('terminal');
   const [stdin, setStdin] = useState('');
   const [busy, setBusy] = useState(false);
@@ -151,31 +152,11 @@ export function WorkspacePage() {
     window.addEventListener('mouseup', handleMouseUp);
   }, [terminalHeight]);
 
-  const autosaveTimer = useRef(null);
-  const fileContentsRef = useRef((() => {
-    const map = {};
-    if (initialWorkspace?.openFiles && Array.isArray(initialWorkspace.openFiles)) {
-      for (const f of initialWorkspace.openFiles) {
-        if (f.path && f.content !== undefined) {
-          map[f.path] = f.content;
-          map[f.path.toLowerCase()] = f.content;
-        }
-      }
-    }
-    return map;
-  })());
   const [selectedFolder, setSelectedFolder] = useState(null);
   const [pathDialog, setPathDialog] = useState(null);
   const [pathInput, setPathInput] = useState('');
   const [pathDialogBusy, setPathDialogBusy] = useState(false);
   const [pathDialogSaveSelectedFile, setPathDialogSaveSelectedFile] = useState(true);
-
-  const activeFileRef = useRef(activeFile);
-  activeFileRef.current = activeFile;
-  const openFilesRef = useRef(openFiles);
-  openFilesRef.current = openFiles;
-  const projectRef = useRef(project);
-  projectRef.current = project;
 
   const activeContent = useMemo(() => {
     if (!activeFile) return '';
@@ -188,22 +169,49 @@ export function WorkspacePage() {
 
   const loadWorkspace = async (targetId = projectId) => {
     if (!targetId) return;
+    void prefetchWorkspaceAssets();
 
     try {
-      // 1. Fetch project metadata, full bundled code files, and execution history in parallel
-      const [nextProject, bundle, history] = await Promise.all([
-        getProjectRequest(targetId),
-        bundleRequest(targetId).catch(async () => {
-          const tree = await treeRequest(targetId).catch(() => []);
-          return { tree, files: [] };
-        }),
-        executionHistoryRequest(targetId).catch(() => [])
-      ]);
+      const inFlight = getInFlightProjectPrefetch(targetId);
+      let nextProject;
+      let treeFiles = [];
+      let preloadedFiles = [];
+      let history = [];
 
-      if (targetId !== projectId) return;
+      if (inFlight) {
+        const prefetched = await inFlight.catch(() => null);
+        if (targetId !== projectId) return;
+        nextProject = prefetched?.project || null;
+        treeFiles = prefetched?.tree || [];
+        history = prefetched?.history || [];
+        if (prefetched?.allFiles) {
+          for (const [p, content] of Object.entries(prefetched.allFiles)) {
+            if (typeof content === 'string') {
+              fileContentsRef.current[p] = content;
+              fileContentsRef.current[p.toLowerCase()] = content;
+              preloadedFiles.push({ path: p, content });
+            }
+          }
+        }
+      }
 
-      let treeFiles = bundle.tree || [];
-      const preloadedFiles = bundle.files || [];
+      if (!nextProject) {
+        // 1. Fetch project metadata, full bundled code files, and execution history in parallel
+        const [projRes, bundle, histRes] = await Promise.all([
+          getProjectRequest(targetId),
+          bundleRequest(targetId).catch(async () => {
+            const tree = await treeRequest(targetId).catch(() => []);
+            return { tree, files: [] };
+          }),
+          executionHistoryRequest(targetId).catch(() => [])
+        ]);
+
+        if (targetId !== projectId) return;
+        nextProject = projRes;
+        treeFiles = bundle.tree || [];
+        preloadedFiles = bundle.files || [];
+        history = histRes || [];
+      }
 
       // 2. Pre-populate memory cache with EVERY single code file immediately!
       for (const f of preloadedFiles) {
@@ -286,24 +294,31 @@ export function WorkspacePage() {
         } catch {}
       }
 
-      // 5. Populate and keep all previously opened tabs with their full preloaded code
+      // 5. Populate and keep all previously opened tabs with their full preloaded code (preserving unsaved local edits)
       setOpenFiles((current) => {
         let baseFiles = current.length > 0 ? current : (preferred ? [{ path: preferred, content: fileContentsRef.current[preferred] ?? '', dirty: false }] : []);
         return baseFiles.map((f) => {
+          if (f.dirty) return f;
           const content = fileContentsRef.current[f.path] ?? fileContentsRef.current[f.path.toLowerCase()] ?? f.content ?? '';
-          return { ...f, content, dirty: Boolean(f.dirty) };
+          return { ...f, content, dirty: false };
         });
       });
 
-      if (preferred) {
+      if (preferred && !activeFileRef.current) {
         setActiveFile(preferred);
       }
 
       setProject(nextProject);
       setTree(treeFiles);
       setLatestExecution(history[0] ?? null);
+      writeWorkspaceCache(targetId, {
+        project: nextProject,
+        tree: treeFiles,
+        allFiles: fileContentsRef.current,
+        history
+      });
     } finally {
-      // 6. Complete loading screen only after ALL files and code are 100% in memory!
+      // 6. Complete loading screen if it wasn't already instant-rendered from cache
       setIsWorkspaceReady(true);
     }
   };
@@ -316,22 +331,20 @@ export function WorkspacePage() {
     void loadWorkspace();
   }, [projectId]);
 
-  // Persist workspace state to localStorage for instantaneous re-entries and refresh recovery
+  // Persist workspace state to RAM + localStorage for instantaneous re-entries and refresh recovery
   useEffect(() => {
-    if (!projectId) return;
-    try {
-      const cacheData = {
-        project,
-        tree,
-        openFiles: openFiles.map((f) => ({
-          path: f.path,
-          content: fileContentsRef.current[f.path] ?? f.content ?? '',
-          dirty: Boolean(f.dirty)
-        })),
-        activeFile
-      };
-      localStorage.setItem(`skycode_ws_${projectId}`, JSON.stringify(cacheData));
-    } catch {}
+    if (!projectId || !project) return;
+    writeWorkspaceCache(projectId, {
+      project,
+      tree,
+      openFiles: openFiles.map((f) => ({
+        path: f.path,
+        content: fileContentsRef.current[f.path] ?? f.content ?? '',
+        dirty: Boolean(f.dirty)
+      })),
+      activeFile,
+      allFiles: fileContentsRef.current
+    });
   }, [projectId, project, tree, openFiles, activeFile]);
 
   const updateOpenFile = (filePath, content, dirty = true) => {

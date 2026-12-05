@@ -1,7 +1,8 @@
 // SkyCode Ultra-High Performance Service Worker
 // Enables sub-millisecond (<1ms) response times for repeat visits, clicks, and page refreshes.
 
-const CACHE_NAME = 'skycode-v6';
+const CACHE_NAME = 'skycode-v7';
+const MONACO_CACHE_NAME = 'skycode-monaco-v1';
 const PRECACHE_URLS = [
   '/index.html',
   '/fonts/space-grotesk.woff2',
@@ -22,7 +23,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
+          if (key !== CACHE_NAME && key !== MONACO_CACHE_NAME) {
             return caches.delete(key);
           }
         })
@@ -35,13 +36,30 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Never intercept API calls, websockets, or non-GET requests
-  if (
-    request.method !== 'GET' ||
-    url.pathname.startsWith('/api') ||
-    url.protocol.startsWith('ws') ||
-    url.origin !== self.location.origin
-  ) {
+  if (request.method !== 'GET' || url.protocol.startsWith('ws')) {
+    return;
+  }
+
+  // Cache-first for immutable Monaco Editor assets on jsDelivr (<1ms subsequent workspace loads)
+  if (url.origin === 'https://cdn.jsdelivr.net' && url.pathname.includes('/monaco-editor')) {
+    event.respondWith(
+      caches.open(MONACO_CACHE_NAME).then((cache) =>
+        cache.match(request).then((cached) => {
+          if (cached) return cached;
+          return fetch(request).then((networkResponse) => {
+            if (networkResponse && networkResponse.status === 200) {
+              cache.put(request, networkResponse.clone());
+            }
+            return networkResponse;
+          });
+        })
+      )
+    );
+    return;
+  }
+
+  // Never intercept API calls or other external origins
+  if (url.pathname.startsWith('/api') || url.origin !== self.location.origin) {
     return;
   }
 

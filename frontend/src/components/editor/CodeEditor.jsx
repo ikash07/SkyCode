@@ -276,7 +276,7 @@ export const CodeEditor = memo(function CodeEditor({ projectId, filePath, value,
 
     // Initialize active file model on mount
     if (filePath) {
-      const uri = monacoInstance.Uri.parse(`file:///${filePath.replace(/^\/+/, '')}`);
+      const uri = monacoInstance.Uri.parse(`file:///${projectId || 'global'}/${filePath.replace(/^\/+/, '')}`);
       let model = monacoInstance.editor.getModel(uri);
       if (!model) {
         model = monacoInstance.editor.createModel(value ?? '', language, uri);
@@ -307,7 +307,26 @@ export const CodeEditor = memo(function CodeEditor({ projectId, filePath, value,
     <Editor
       height="100%"
       theme="minimal-white"
-      loading={<div className="h-full w-full" style={{ background: 'var(--color-panel, #fff)' }} />}
+      loading={
+        <div
+          className="h-full w-full overflow-auto select-none"
+          style={{ background: '#FFFFFF', color: '#111827', padding: '12px 16px' }}
+        >
+          <pre
+            style={{
+              margin: 0,
+              fontFamily: "'Space Mono', monospace, Consolas",
+              fontSize,
+              lineHeight: `${Math.round(fontSize * 1.55)}px`,
+              letterSpacing: '0.2px',
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+            }}
+          >
+            {value || ''}
+          </pre>
+        </div>
+      }
       language={language}
       onMount={handleMount}
       options={{

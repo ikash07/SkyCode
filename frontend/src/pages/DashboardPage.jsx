@@ -4,6 +4,11 @@ import { createProjectRequest, deleteProjectRequest, listProjectsRequest } from 
 import { useAuth } from '../context/AuthContext';
 import { useThemeMode } from '../hooks/useThemeMode';
 import {
+  prefetchProjectWorkspace,
+  prefetchWorkspaceAssets,
+  writeWorkspaceCache
+} from '../utils/workspaceCache';
+import {
   MoonStar, SunMedium, Plus, ExternalLink, Code2, Terminal,
   Server, Trash2, LogOut, Star, Zap, Activity, Clock, ArrowRight,
 } from 'lucide-react';
@@ -93,7 +98,26 @@ export function DashboardPage() {
     }
   };
 
-  useEffect(() => { void loadProjects(); }, []);
+  useEffect(() => {
+    void loadProjects();
+
+    // Preload WorkspacePage chunk + Monaco editor in the background while user views dashboard
+    const timer = window.setTimeout(() => {
+      void prefetchWorkspaceAssets();
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Proactively preload the top 3 recent projects' code & tree before user clicks
+  useEffect(() => {
+    if (!Array.isArray(projects) || projects.length === 0) return;
+    const timer = window.setTimeout(() => {
+      projects.slice(0, 3).forEach((proj) => {
+        void prefetchProjectWorkspace(proj);
+      });
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [projects]);
 
   const createProject = async () => {
     if (!name.trim()) { setError('Project name is required'); return; }
@@ -101,6 +125,8 @@ export function DashboardPage() {
     setError(null);
     try {
       const project = await createProjectRequest({ name, description, language });
+      writeWorkspaceCache(project._id, { project, tree: [], openFiles: [], activeFile: null, allFiles: {} });
+      void prefetchWorkspaceAssets();
       navigate(`/projects/${project._id}`);
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : 'Unable to create project');
@@ -442,7 +468,19 @@ export function DashboardPage() {
                           to={`/projects/${proj._id}`}
                           className="group flex items-center justify-between px-5 py-4 transition-colors duration-100"
                           style={{ background: 'var(--color-panel)' }}
-                          onMouseEnter={(e) => (e.currentTarget.style.background = '#FFFBEC')}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.background = '#FFFBEC';
+                            void prefetchWorkspaceAssets();
+                            void prefetchProjectWorkspace(proj);
+                          }}
+                          onFocus={() => {
+                            void prefetchWorkspaceAssets();
+                            void prefetchProjectWorkspace(proj);
+                          }}
+                          onTouchStart={() => {
+                            void prefetchWorkspaceAssets();
+                            void prefetchProjectWorkspace(proj);
+                          }}
                           onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-panel)')}
                         >
                           <div className="flex items-center gap-3">
