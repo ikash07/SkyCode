@@ -496,15 +496,13 @@ body {
 }
 .nb-spin-slow { animation: spin-slow 10s linear infinite; }
 
-/* ── Seamless Infinite Marquee Ticker ── */
+/* ── Seamless Infinite Marquee Ticker (Non-stop 60/120fps GPU compositor) ── */
 @keyframes nb-marquee-scroll {
   0% {
     transform: translate3d(0, 0, 0);
-    -webkit-transform: translate3d(0, 0, 0);
   }
   100% {
     transform: translate3d(-50%, 0, 0);
-    -webkit-transform: translate3d(-50%, 0, 0);
   }
 }
 
@@ -512,19 +510,27 @@ body {
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
-  contain: paint layout;
+  contain: layout style paint;
 }
 
 .nb-marquee-track {
   display: flex;
   width: max-content;
   will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   transform: translate3d(0, 0, 0);
-  animation: nb-marquee-scroll var(--marquee-speed, 26s) linear infinite;
+  animation: nb-marquee-scroll var(--marquee-speed, 22s) linear infinite;
 }
 
-.nb-marquee-track:hover {
-  animation-play-state: paused;
+.nb-marquee-icon {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  background-repeat: no-repeat;
+  background-size: 14px 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none'%3E%3Crect width='14' height='14' rx='2' fill='%23280736' stroke='%23000' stroke-width='1.5'/%3E%3Cpath d='M4.5 4.5L2.5 7L4.5 9.5M9.5 4.5L11.5 7L9.5 9.5M8 4L6 10' stroke='%23FFD93D' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 /* ═══════════ COMPAT ALIASES (existing classes) ═══════════ */
@@ -558,8 +564,5 @@ body {
   .nb-page-enter {
     animation: none !important;
     transition: none !important;
-  }
-  .nb-marquee-track {
-    animation: none !important;
   }
 }

@@ -129,30 +129,23 @@ export function AuthPage() {
           fontWeight: 900,
           letterSpacing: '0.2em',
           textTransform: 'uppercase',
-          transform: 'translateZ(0)',
         }}
       >
         <div className="nb-marquee-track">
           {/* Track 1 */}
           <div className="flex items-center shrink-0">
-            {Array.from({ length: 12 }).map((_, i) => (
-              <span key={`t1-${i}`} className="inline-flex items-center gap-2 mx-4 sm:mx-5 shrink-0">
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="shrink-0" aria-hidden="true">
-                  <rect width="14" height="14" rx="2" fill="#280736" stroke="#000" strokeWidth="1.5" />
-                  <path d="M4.5 4.5L2.5 7L4.5 9.5M9.5 4.5L11.5 7L9.5 9.5M8 4L6 10" stroke="#FFD93D" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
+            {Array.from({ length: 13 }).map((_, i) => (
+              <span key={`t1-${i}`} className="inline-flex items-center gap-2 mx-5 shrink-0">
+                <span className="nb-marquee-icon" aria-hidden="true" />
                 SKYCODE IDE
               </span>
             ))}
           </div>
           {/* Track 2 (clone for gapless infinite scroll) */}
           <div className="flex items-center shrink-0" aria-hidden="true">
-            {Array.from({ length: 12 }).map((_, i) => (
-              <span key={`t2-${i}`} className="inline-flex items-center gap-2 mx-4 sm:mx-5 shrink-0">
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="shrink-0" aria-hidden="true">
-                  <rect width="14" height="14" rx="2" fill="#280736" stroke="#000" strokeWidth="1.5" />
-                  <path d="M4.5 4.5L2.5 7L4.5 9.5M9.5 4.5L11.5 7L9.5 9.5M8 4L6 10" stroke="#FFD93D" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
+            {Array.from({ length: 13 }).map((_, i) => (
+              <span key={`t2-${i}`} className="inline-flex items-center gap-2 mx-5 shrink-0">
+                <span className="nb-marquee-icon" aria-hidden="true" />
                 SKYCODE IDE
               </span>
             ))}
